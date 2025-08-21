@@ -363,14 +363,12 @@
     }
     const helpSelectors = ['#help-mm--m','#help-ss--m','#help-mm--d','#help-ss--d'];
     helpSelectors.forEach(sel=>{
-      // input mask + persist
       document.addEventListener('input', (e)=>{
         if(e.target && e.target.matches(sel)){
           e.target.value = e.target.value.replace(/\D/g,'').slice(0,2);
           persistHelp();
         }
       });
-      // límites + persist
       document.addEventListener('blur', (e)=>{
         if(e.target && e.target.matches(sel)){
           let v = parseInt(e.target.value||'0',10)||0;
@@ -380,7 +378,6 @@
           persistHelp();
         }
       }, true);
-      // NUEVO: seleccionar todo al focus y al click (UX como timer)
       document.addEventListener('focus', (e)=>{
         if(e.target && e.target.matches(sel)) e.target.select();
       }, true);
@@ -404,7 +401,6 @@
         cont.innerHTML = `<div class="next-empty w-100 text-center">Adelante, inicia un timer!</div>`;
         return;
       }
-      // Min por targetAt
       running.sort((a,b)=> a.targetAt-b.targetAt);
       const first = running[0];
       const remainSec = Math.max(0, Math.ceil((first.targetAt - Date.now())/1000));
@@ -422,6 +418,32 @@
     }
     setInterval(renderNextTicker, 500);
 
+    /* ---------- Toast in-app + vibración (fallback mobile) ---------- */
+    const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    let _toastEl = null, _toastInst = null;
+    function ensureToast(){
+      if(_toastEl) return;
+      _toastEl = document.createElement('div');
+      _toastEl.className = 'toast align-items-center text-bg-dark border-0 position-fixed top-0 start-50 translate-middle-x mt-3';
+      _toastEl.style.zIndex = '1080';
+      _toastEl.setAttribute('role','status'); _toastEl.setAttribute('aria-live','polite'); _toastEl.setAttribute('aria-atomic','true');
+      _toastEl.innerHTML = `
+        <div class="d-flex">
+          <div class="toast-body" id="toastMsg">Notificación</div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Cerrar"></button>
+        </div>`;
+      document.body.appendChild(_toastEl);
+      _toastInst = new bootstrap.Toast(_toastEl, { delay: 2400 });
+    }
+    function toast(msg){
+      ensureToast();
+      document.getElementById('toastMsg').textContent = msg;
+      _toastInst.show();
+    }
+    function vibrate(pattern=[200,100,200]){
+      try{ if(navigator.vibrate) navigator.vibrate(pattern); }catch(_){}
+    }
+
     /* ---------- Clase Timer ---------- */
     let uidCounter = 0;
     class Timer{
@@ -431,7 +453,9 @@
         this.interval = null;
         this.remaining = 0;
         this.status = 'inactivo';
-        this.repeater10 = null;
+        this.repeater10 = null;       // notificación cada 10s
+        this._beepTimeoutId = null;   // NUEVO: id del setTimeout del ciclo beep/TTS variable
+        this.ttsNext = true;           // contador de beeps para TTS cada 3
         this.running = !!preset?.running;
         this.targetAt = preset?.targetAt ? Number(preset.targetAt) : null;
         this.helps = preset?.helps ?? 0;
@@ -541,7 +565,7 @@
         inputs.forEach((inp,idx)=>{
           inp.addEventListener('input', e=> handleChange(inp, idx, e));
           inp.addEventListener('focus', ()=> inp.select());
-          inp.addEventListener('click', ()=> inp.select()); /* selección al click */
+          inp.addEventListener('click', ()=> inp.select());
           inp.addEventListener('keydown',(e)=>{
             if(e.key==='Enter') this.start();
             if(e.key==='ArrowUp' || e.key==='ArrowDown'){
@@ -654,6 +678,7 @@
         this.el.querySelector('.start').disabled=false;
         this.el.querySelector('.pause').disabled=true;
         this.showActionButtons(false);
+        this.stopRepeaters();
         saveState();
       }
 
@@ -673,37 +698,36 @@
 
         this.status='finalizado';
         this.setStatus('¡Tiempo!');
-        this.el.classList.add('ringing');
 
         const name=(this.nameInput.value||'').trim();
-        try{
-          ensureAudio(); primeVoices();
-          beepPattern({category:this.category});
-          speakLabel(this.category, name);
-          this.notify(); // primera notificación inmediata
-        }catch(e){}
 
-        // Primera iteración visual: 2s
-        setTimeout(()=>{ this.el.classList.remove('ringing'); }, 2000);
+        // Notificación inmediata (pero SIN hablar/beep separado aquí)
+        try{ this.notify(); }catch(_){}
 
+        // Repetición: beep siempre; TTS intercalado (uno sí / uno no),
+        // ciclo = duración real del TTS, mínimo 3s
+        this.ttsNext = true;      // el primer ciclo hablará
+        this.startBeepCycle();
+
+        // Notificación cada 10s
+        this.startNotifyEvery10s();
+
+        // Modal de UI
         const label=this.category==='colonia'?'Colonia':'Marcha';
         $('#alarmText').textContent = `Finalizó "${name || 'Sin nombre'}" en ${label}.`;
         const modal = new bootstrap.Modal($('#alarmModal'));
         $('#alarmModal').addEventListener('hidden.bs.modal', ()=>this.stopRepeaters(), { once:true });
         modal.show();
 
+        // ARIA
         $('#aria-live').textContent = `Temporizador ${label} finalizado. ${name?('Nombre: '+name):''}`;
 
-        // Notificación cada 10s
-        this.startNotifyEvery10s();
-
-        // Reset UI
+        // Reset UI (mantiene último valor base y reinicia ayudas)
         this.lockInputs(false);
         this.el.querySelector('.start').disabled=false;
         this.el.querySelector('.pause').disabled=true;
         this.showActionButtons(false);
 
-        // restaurar base
         this.hh.value=this.baseTime.hh;
         this.mm.value=this.baseTime.mm;
         this.ss.value=this.baseTime.ss;
@@ -716,33 +740,107 @@
         this.el.classList.add('shake'); setTimeout(()=>this.el.classList.remove('shake'),800);
       }
 
+      /* ======== Repetidores ======== */
       startNotifyEvery10s(){
-        this.stopRepeaters();
+        if(this.repeater10){ clearInterval(this.repeater10); }
         this.repeater10 = setInterval(()=>{
           this.notify();
+          // pequeño flash visual
           this.el.classList.add('ringing');
           setTimeout(()=> this.el.classList.remove('ringing'), 300);
         }, 10000);
       }
+
+      // Ciclo beep/TTS variable: espera lo que dure el TTS; mínimo 3s.
+      // TTS intercalado: uno sí / uno no.
+      startBeepCycle(){
+        this.stopBeepCycle();
+        const MIN_DELAY = 3000;
+
+        const loop = () => {
+          if (!this || !this.el) return; // por si el card fue eliminado
+
+          const name = (this.nameInput?.value || '').trim();
+
+          // Beep siempre
+          try { ensureAudio(); primeVoices(); beepPattern({category:this.category}); } catch(_){}
+
+          // Flash visual
+          this.el.classList.add('ringing');
+          setTimeout(()=> this.el?.classList.remove('ringing'), 800);
+
+          const shouldSpeak = !!this.ttsNext;
+
+          // helper: hablar y resolver con duración (ms)
+          const speakOnce = (txt) => new Promise((resolve) => {
+            if (!('speechSynthesis' in window)) { resolve(0); return; }
+            try {
+              // NO cancelamos nada externo aquí salvo la cola (evita superposiciones)
+              try { window.speechSynthesis.cancel(); } catch(_){}
+              const u = new SpeechSynthesisUtterance(txt);
+              u.lang = 'es-ES';
+              const t0 = performance.now();
+              let settled = false;
+              const settle = () => { if(!settled){ settled = true; resolve(Math.max(0, performance.now()-t0)); } };
+              u.onend = settle;
+              u.onerror = settle;
+              window.speechSynthesis.speak(u);
+              // fallback por si onend no dispara
+              setTimeout(settle, 6000);
+            } catch(_){ resolve(0); }
+          });
+
+          const planNext = (elapsedMs) => {
+            const wait = Math.max(MIN_DELAY, Math.floor(elapsedMs||0));
+            this._beepTimeoutId = setTimeout(loop, wait);
+          };
+
+          if (shouldSpeak) {
+            const label = `${this.category==='colonia'?'Colonia':'Marcha'}${name?': '+name:''}`;
+            speakOnce(label).then(planNext);
+          } else {
+            planNext(0); // espera MIN_DELAY (3s)
+          }
+
+          // Alternar para el siguiente ciclo
+          this.ttsNext = !this.ttsNext;
+        };
+
+        loop(); // primer ciclo arranca de inmediato
+      }
+      stopBeepCycle(){
+  if(this._beepTimeoutId){ clearTimeout(this._beepTimeoutId); this._beepTimeoutId = null; }
+}
+
+
+
       stopRepeaters(){
+        this.stopBeepCycle();
         if(this.repeater10){ clearInterval(this.repeater10); this.repeater10=null; }
-        if('speechSynthesis' in window) try{ window.speechSynthesis.cancel(); }catch(e){}
-        this.el.classList.remove('ringing');
+        if('speechSynthesis' in window) { try{ window.speechSynthesis.cancel(); }catch(e){} }
+        this.el?.classList.remove('ringing');
       }
 
+      /* ======== Notificación (con adaptaciones mobile) ======== */
       notify(){
         try{
-          if(typeof Notification === 'undefined') { console.warn('Notifications API no disponible.'); return; }
-          if (Notification.permission !== 'granted') { console.warn('Notificación omitida:', Notification.permission); return; }
           const name = (this.nameInput.value||'').trim();
-          new Notification('⏰ Tiempo cumplido', {
-            body: `${this.category==='colonia'?'Colonia':'Marcha'} — ${name||'Sin nombre'}`
-          });
+          const body = `${this.category==='colonia'?'Colonia':'Marcha'} — ${name||'Sin nombre'}`;
+
+          if(typeof Notification !== 'undefined' && Notification.permission === 'granted'){
+            new Notification('⏰ Tiempo cumplido', { body });
+            if(isMobile) vibrate([180,80,180]);
+            return;
+          }
+          // Fallback mobile o sin permiso
+          if(isMobile) vibrate([220,120,220]);
+          toast(`⏰ ${body}`);
         }catch(e){
           console.error('Error mostrando notificación:', e);
         }
       }
 
+      /* ======== Acciones especiales ======== */
       applyAyuda(){
         if(!this.running || !this.targetAt) return;
         const ms = helpMs();
@@ -844,6 +942,7 @@
           new Notification('Listo: te avisaré cuando termine un temporizador.');
         } else {
           console.warn('Permiso de notificación no concedido:', perm);
+          if(isMobile) toast('Activa notificaciones del navegador para alertas del sistema.');
         }
       }catch(e){
         console.error('Error al solicitar permiso de notificación:', e);
@@ -874,5 +973,6 @@
     window.addEventListener('beforeunload', saveState);
     document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') saveState(); });
   </script>
+
 </body>
 </html>
