@@ -1,0 +1,878 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Colonia / Marcha — Gestor de Temporizadores</title>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
+        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+
+  <style>
+    :root{ --colonia:#1e88e5; --marcha:#ff6d00; }
+
+    body{
+      background: radial-gradient(1200px 600px at 50% -200px, rgba(0,0,0,.06), transparent), #0f1115;
+      color:#e9edf1; min-height:100vh; -webkit-text-size-adjust:100%; text-rendering:optimizeLegibility;
+    }
+    .app-shell{ max-width:1100px; margin:0 auto; padding:12px; }
+    .brand{ letter-spacing:.5px; text-transform:uppercase; font-weight:700; }
+
+    /* Ticker Próximo evento */
+    .next-ticker{
+      background: radial-gradient(600px 200px at 20% -50px, rgba(30,136,229,.15), transparent), #131722;
+      border:1px solid #233045; border-radius:14px; padding:10px 14px;
+      display:flex; align-items:center; gap:12px; min-height:64px;
+      box-shadow:0 8px 22px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.03);
+    }
+    .next-ticker .label{ font-weight:700; letter-spacing:.3px; opacity:.85; }
+    .next-ticker .name{ font-weight:600; opacity:.9; }
+    .next-ticker .time{
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(1.4rem, 2.2vw + .6rem, 2.4rem);
+      line-height:1; padding:.2rem .45rem; border-radius:8px;
+      background:#0f141d; border:1px solid #223047; min-width:8.4ch; text-align:center;
+    }
+    .next-ticker .pill{
+      padding:.1rem .5rem; border-radius:999px; font-size:.8rem; font-weight:600;
+      background:#0f141d; border:1px solid #223047; opacity:.85;
+    }
+    .next-empty{ opacity:.8; font-weight:600; }
+
+    /* Cards */
+    .timer-card{ background:#151922; border:1px solid #242a36; border-radius:14px; padding:12px; margin-bottom:12px;
+      box-shadow:0 6px 18px rgba(0,0,0,.18); transition:transform .12s, box-shadow .2s, border-color .2s; }
+    .timer-card:hover{ transform:translateY(-1px); box-shadow:0 10px 24px rgba(0,0,0,.24); }
+    .timer-card.colonia{ border-left:4px solid var(--colonia); }
+    .timer-card.marcha{  border-left:4px solid var(--marcha); }
+
+    .badge-mode{ font-weight:600; letter-spacing:.3px; }
+
+    .time-group .form-control{
+      background:#0f141d; color:#e9edf1; border:1px solid #2a3240;
+      font-size:1.35rem; line-height:1.6; padding:.45rem .55rem;
+      height:auto; min-height:2.8rem; -webkit-font-smoothing:antialiased;
+    }
+    .time-group .form-control::placeholder{ line-height:1.6; opacity:.6; }
+    .time-input{ text-align:center; font-variant-numeric:tabular-nums; min-width:ch; max-width:6ch; }
+    .time-group .form-control:focus{ border-color:#6ea8fe; box-shadow:0 0 0 .15rem rgba(110,168,254,.25); }
+    .sep{ width:10px; text-align:center; opacity:.7; font-size:1.2rem; }
+
+    .status{ font-size:.85rem; opacity:.8; }
+    .controls .btn{ border-radius:10px; }
+    .muted-help{ font-size:.85rem; opacity:.7; }
+
+    @keyframes pulseGlow{ 0%{box-shadow:0 0 0 0 rgba(255,0,0,.55);} 70%{box-shadow:0 0 0 12px rgba(255,0,0,0);} 100%{box-shadow:0 0 0 0 rgba(255,0,0,0);} }
+    .ringing{ animation:pulseGlow 1.2s ease-out infinite; border-color:#ff3d3d !important; }
+    .shake{ animation:shake .5s ease-in-out 0s 2; }
+    @keyframes shake{ 0%,100%{transform:translateX(0);} 20%{transform:translateX(-3px);} 40%{transform:translateX(3px);} 60%{transform:translateX(-2px);} 80%{transform:translateX(2px);} }
+
+    .sticky-actions{ position:sticky; bottom:0; backdrop-filter:blur(8px);
+      background:linear-gradient(180deg, rgba(15,17,21,.1), rgba(15,17,21,.6));
+      padding:10px; border-top:1px dashed #2b3342; z-index:5; }
+
+    .divider-horizontal{ height:1px; background:linear-gradient(90deg, transparent, #3b4452, transparent); margin:8px 0; }
+
+    .desktop-grid.with-divider{ position:relative; }
+    @media (min-width: 768px){
+      .desktop-grid.with-divider::before{
+        content:""; position:absolute; top:0; bottom:0; left:50%; width:1px; transform:translateX(-.5px);
+        background:linear-gradient(180deg, transparent, #3b4452, transparent); pointer-events:none;
+      }
+    }
+
+    .btn,input,.form-control{ touch-action:manipulation; }
+    .visually-removed{ display:none !important; }
+
+    /* Cabecera de ayuda (Colonia) — ahora colapsable */
+    .help-header{ background:#141925; border:1px solid #242a36; border-radius:12px; padding:10px; margin-bottom:10px; }
+    .help-header .form-control{ min-height:2.2rem; }
+    .help-badge{ font-size:.8rem; opacity:.8; }
+    .micro-note{ font-size:.76rem; opacity:.7; }
+
+    /* Botón de toggle ayuda */
+    .btn-help-toggle{ border-radius:999px; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="py-3 d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <i class="bi bi-hourglass-split fs-3 text-info"></i>
+        <div>
+          <div class="brand">Colonia / Marcha</div>
+          <small class="text-secondary">Gestor de temporizadores simultáneos</small>
+        </div>
+      </div>
+      <div class="flex-grow-1">
+        <!-- Ticker Próximo evento -->
+        <div id="nextTicker" class="next-ticker">
+          <div class="next-empty w-100 text-center">Adelante, inicia un timer!</div>
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <button id="toggle-sound" class="btn btn-outline-light btn-sm" aria-pressed="true" title="Activar/Desactivar sonidos">
+          <i class="bi bi-volume-up"></i> Sonido
+        </button>
+        <button id="enable-notify" class="btn btn-outline-info btn-sm" title="Permitir notificaciones del sistema">
+          <i class="bi bi-bell"></i> Notificaciones
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile: apilado -->
+    <div class="d-block d-md-none">
+      <section>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="m-0 d-flex align-items-center gap-2">
+            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis badge-mode">Colonia</span>
+            <button class="btn btn-outline-primary btn-sm btn-help-toggle" data-bs-toggle="collapse" data-bs-target="#colonia-help--mobile">
+              <i class="bi bi-gear"></i> Config. Ayuda
+            </button>
+          </h5>
+          <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-primary btn-sm" data-add="colonia"><i class="bi bi-plus-lg"></i> Agregar</button>
+          </div>
+        </div>
+
+        <!-- Ayuda Colonia (colapsable) -->
+        <div id="colonia-help--mobile" class="help-header collapse">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="help-badge">Ayuda (MM:SS)</span>
+            <input id="help-mm--m" inputmode="numeric" maxlength="2" class="form-control form-control-sm" placeholder="MM" style="width:5.2rem">
+            <span class="sep">:</span>
+            <input id="help-ss--m" inputmode="numeric" maxlength="2" class="form-control form-control-sm" placeholder="SS" style="width:5.2rem">
+            <span class="micro-note ms-auto">Usado por el botón “Ayuda”</span>
+          </div>
+        </div>
+
+        <div id="colonia-list" class="timers-col"></div>
+      </section>
+
+      <div class="divider-horizontal"></div>
+
+      <section>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="m-0"><span class="badge rounded-pill bg-warning-subtle text-warning-emphasis badge-mode">Marcha</span></h5>
+          <button class="btn btn-warning btn-sm" data-add="marcha"><i class="bi bi-plus-lg"></i> Agregar</button>
+        </div>
+        <div id="marcha-list" class="timers-col"></div>
+      </section>
+    </div>
+
+    <!-- Desktop: 2 columnas -->
+    <div class="row g-0 align-items-stretch d-none d-md-flex desktop-grid with-divider">
+      <div class="col-6 pe-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="m-0 d-flex align-items-center gap-2">
+            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis badge-mode">Colonia</span>
+            <button class="btn btn-outline-primary btn-sm btn-help-toggle" data-bs-toggle="collapse" data-bs-target="#colonia-help--desk">
+              <i class="bi bi-gear"></i> Config. Ayuda
+            </button>
+          </h5>
+          <button class="btn btn-primary btn-sm" data-add="colonia"><i class="bi bi-plus-lg"></i> Agregar</button>
+        </div>
+
+        <!-- Ayuda Colonia (colapsable) -->
+        <div id="colonia-help--desk" class="help-header collapse">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="help-badge">Ayuda (MM:SS)</span>
+            <input id="help-mm--d" inputmode="numeric" maxlength="2" class="form-control form-control-sm" placeholder="MM" style="width:5.2rem">
+            <span class="sep">:</span>
+            <input id="help-ss--d" inputmode="numeric" maxlength="2" class="form-control form-control-sm" placeholder="SS" style="width:5.2rem">
+            <span class="micro-note ms-auto">Usado por el botón “Ayuda”</span>
+          </div>
+        </div>
+
+        <div id="colonia-list--desktop" class="timers-col"></div>
+      </div>
+
+      <div class="col-6 ps-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="m-0"><span class="badge rounded-pill bg-warning-subtle text-warning-emphasis badge-mode">Marcha</span></h5>
+          <button class="btn btn-warning btn-sm" data-add="marcha"><i class="bi bi-plus-lg"></i> Agregar</button>
+        </div>
+        <div id="marcha-list--desktop" class="timers-col"></div>
+      </div>
+    </div>
+
+    <div class="sticky-actions rounded d-none d-sm-block mt-2">
+      <span class="muted-help"><i class="bi bi-info-circle"></i> Tip: escribe HH, Tab, MM, Tab, SS. Enter para iniciar. ↑/↓ ajusta valores.</span>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal fade" id="alarmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content bg-dark text-light border border-danger">
+        <div class="modal-header">
+          <h5 class="modal-title"><i class="bi bi-alarm"></i> ¡Tiempo cumplido!</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <div class="modal-body"><p id="alarmText" class="mb-0"></p></div>
+        <div class="modal-footer"><button type="button" class="btn btn-danger" data-bs-dismiss="modal">Aceptar</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="visually-hidden" aria-live="assertive" aria-atomic="true" id="aria-live"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+          integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+          crossorigin="anonymous"></script>
+
+  <script>
+    /* ---------- Audio ---------- */
+    let audioEnabled = true; let audioCtx;
+    function ensureAudio(){
+      if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+      if(audioCtx && audioCtx.state==='suspended') audioCtx.resume();
+    }
+    function beepPattern({category='colonia'}={}){
+      if(!audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const patternColonia = [ {t:0.00,dur:0.16,f:880},{t:0.25,dur:0.16,f:880},{t:0.50,dur:0.16,f:1046} ];
+      const patternMarcha  = [ {t:0.00,dur:0.60,f:440},{t:0.70,dur:0.45,f:392} ];
+      (category==='marcha'?patternMarcha:patternColonia).forEach(({t,dur,f})=>{
+        const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+        o.type='sine'; o.frequency.setValueAtTime(f, now+t);
+        g.gain.setValueAtTime(0.0001, now+t);
+        g.gain.exponentialRampToValueAtTime(0.2, now+t+0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, now+t+dur);
+        o.connect(g).connect(audioCtx.destination); o.start(now+t); o.stop(now+t+dur+0.02);
+      });
+    }
+
+    /* ---------- Voz (garantizar 1ª vez) ---------- */
+    let voicesReady = false;
+    function primeVoices(){
+      try{
+        const test = speechSynthesis.getVoices();
+        if (test && test.length) voicesReady = true;
+        speechSynthesis.onvoiceschanged = ()=>{ voicesReady = true; };
+      }catch(_){}
+    }
+    function speakLabel(category, name){
+      if(!('speechSynthesis' in window) || !audioEnabled) return;
+      const label = `${category==='colonia'?'Colonia':'Marcha'}${name?': '+name:''}`;
+      try{
+        const speakNow = ()=>{
+          try{ window.speechSynthesis.cancel(); }catch(_){}
+          const u = new SpeechSynthesisUtterance(label);
+          u.lang='es-ES';
+          window.speechSynthesis.speak(u);
+        };
+        if(!voicesReady){ primeVoices(); setTimeout(speakNow, 160); } else { speakNow(); }
+        setTimeout(()=>{ if(voicesReady) speakNow(); }, 400);
+      }catch(e){}
+    }
+
+    /* ---------- LocalStorage ---------- */
+    const STORAGE_KEY = 'colonia_marcha_timers_v3';
+    const NOTIFY_KEY  = 'cm_notify_granted';
+    const HELP_KEY    = 'cm_colonia_help_ms';
+
+    let _savePending = false;
+    function saveState(){
+      if (_savePending) return;
+      _savePending = true;
+      (window.requestIdleCallback ? requestIdleCallback : (fn)=>setTimeout(fn,150))(_reallySave, {timeout:300});
+    }
+    function _reallySave(){
+      _savePending = false;
+      const state = { colonia: [], marcha: [] };
+      getContainers('colonia').querySelectorAll('.timer-card').forEach(card=> state.colonia.push(extractTimerState(card)));
+      getContainers('marcha').querySelectorAll('.timer-card').forEach(card=> state.marcha.push(extractTimerState(card)));
+      try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+    }
+    function extractTimerState(card){
+      const name = card.querySelector('input[type="text"]').value || '';
+      const [hh,mm,ss] = [...card.querySelectorAll('.time-input')].map(i=>i.value||'00');
+      const ref = card._timerRef;
+      const base = ref?.getBaseTime() || {hh,mm,ss};
+      const running  = !!ref?.running;
+      const targetAt = ref?.targetAt || null;
+      const helps    = ref?.helps ?? 0;
+      return { name, hh, mm, ss, baseHH:base.hh, baseMM:base.mm, baseSS:base.ss, running, targetAt, helps };
+    }
+    function loadState(){
+      try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
+      catch(e){ return null; }
+    }
+
+    /* ---------- Helpers de layout ---------- */
+    const $ = (s,root=document)=>root.querySelector(s);
+    function getContainers(category){
+      const mobile = category==='colonia' ? $('#colonia-list') : $('#marcha-list');
+      const desk   = category==='colonia' ? $('#colonia-list--desktop') : $('#marcha-list--desktop');
+      const deskGrid = document.querySelector('.desktop-grid');
+      const deskVisible = deskGrid && getComputedStyle(deskGrid).display !== 'none';
+      return deskVisible ? desk : mobile;
+    }
+    function reflowTimersFor(category){
+      const target = getContainers(category);
+      document.querySelectorAll(`.timer-card.${category}`).forEach(card=>{
+        if(card.parentElement !== target) target.appendChild(card);
+      });
+    }
+    let _reflowT = null;
+    function reflowAll(){
+      clearTimeout(_reflowT);
+      _reflowT = setTimeout(()=>{
+        reflowTimersFor('colonia');
+        reflowTimersFor('marcha');
+        saveState();
+      }, 60);
+    }
+    window.addEventListener('resize', reflowAll);
+    window.addEventListener('orientationchange', reflowAll);
+
+    function setDynamicWidth(inp){
+      const len = Math.max(2, (inp.value || '').length || 0);
+      inp.style.width = `calc(${len}ch + 1.2rem)`;
+    }
+
+    /* ---------- Ayuda Colonia (config MM:SS) ---------- */
+    function setHelpInputs(mm, ss){
+      $('#help-mm--m').value = mm; $('#help-ss--m').value = ss;
+      $('#help-mm--d').value = mm; $('#help-ss--d').value = ss;
+    }
+    function readHelpInputs(){
+      const get = id => parseInt(($(id).value||'0').replace(/\D/g,''),10) || 0;
+      const mm = Math.min(99, get('#help-mm--m') || get('#help-mm--d'));
+      const ss = Math.min(59, get('#help-ss--m') || get('#help-ss--d'));
+      return {mm, ss};
+    }
+    function helpMs(){
+      const {mm, ss} = readHelpInputs();
+      return ((mm*60)+ss)*1000;
+    }
+    function persistHelp(){
+      try{ localStorage.setItem(HELP_KEY, String(helpMs())); }catch(e){}
+    }
+    function loadHelp(){
+      try{
+        const raw = localStorage.getItem(HELP_KEY);
+        if(!raw) { setHelpInputs('00','30'); return; } // default 00:30
+        const ms = Math.max(0, parseInt(raw,10) || 0);
+        const mm = String(Math.floor(ms/60000)).padStart(2,'0');
+        const ss = String(Math.floor((ms%60000)/1000)).padStart(2,'0');
+        setHelpInputs(mm, ss);
+      }catch(e){ setHelpInputs('00','30'); }
+    }
+    const helpSelectors = ['#help-mm--m','#help-ss--m','#help-mm--d','#help-ss--d'];
+    helpSelectors.forEach(sel=>{
+      // input mask + persist
+      document.addEventListener('input', (e)=>{
+        if(e.target && e.target.matches(sel)){
+          e.target.value = e.target.value.replace(/\D/g,'').slice(0,2);
+          persistHelp();
+        }
+      });
+      // límites + persist
+      document.addEventListener('blur', (e)=>{
+        if(e.target && e.target.matches(sel)){
+          let v = parseInt(e.target.value||'0',10)||0;
+          const isSS = sel.includes('ss');
+          v = Math.max(0, Math.min(isSS?59:99, v));
+          e.target.value = String(v).padStart(2,'0');
+          persistHelp();
+        }
+      }, true);
+      // NUEVO: seleccionar todo al focus y al click (UX como timer)
+      document.addEventListener('focus', (e)=>{
+        if(e.target && e.target.matches(sel)) e.target.select();
+      }, true);
+      document.addEventListener('click', (e)=>{
+        if(e.target && e.target.matches(sel)) e.target.select();
+      });
+    });
+
+    /* ---------- Header: Próximo evento en vivo ---------- */
+    function fmtHMS(sec){
+      const h = Math.floor(sec/3600);
+      const m = Math.floor((sec%3600)/60);
+      const s = sec%60;
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+    function renderNextTicker(){
+      const cont = document.getElementById('nextTicker');
+      const cards = [...document.querySelectorAll('.timer-card')].map(c=>c._timerRef).filter(Boolean);
+      const running = cards.filter(t=> t.running && t.targetAt && t.targetAt>Date.now());
+      if(running.length===0){
+        cont.innerHTML = `<div class="next-empty w-100 text-center">Adelante, inicia un timer!</div>`;
+        return;
+      }
+      // Min por targetAt
+      running.sort((a,b)=> a.targetAt-b.targetAt);
+      const first = running[0];
+      const remainSec = Math.max(0, Math.ceil((first.targetAt - Date.now())/1000));
+      const catPill = first.category==='colonia'
+        ? `<span class="pill text-primary-emphasis">Colonia</span>`
+        : `<span class="pill text-warning-emphasis">Marcha</span>`;
+      const name = (first.nameInput.value||'').trim() || 'Sin nombre';
+
+      cont.innerHTML = `
+        <div class="label text-secondary"><i class="bi bi-lightning-charge"></i> Próximo evento</div>
+        ${catPill}
+        <div class="time" aria-live="off">${fmtHMS(remainSec)}</div>
+        <div class="name flex-grow-1 text-truncate">${name}</div>
+      `;
+    }
+    setInterval(renderNextTicker, 500);
+
+    /* ---------- Clase Timer ---------- */
+    let uidCounter = 0;
+    class Timer{
+      constructor({category, preset}){
+        this.category = category;
+        this.id = ++uidCounter;
+        this.interval = null;
+        this.remaining = 0;
+        this.status = 'inactivo';
+        this.repeater10 = null;
+        this.running = !!preset?.running;
+        this.targetAt = preset?.targetAt ? Number(preset.targetAt) : null;
+        this.helps = preset?.helps ?? 0;
+
+        this.baseTime = {
+          hh: (preset?.baseHH ?? preset?.hh ?? '00').toString().padStart(2,'0'),
+          mm: (preset?.baseMM ?? preset?.mm ?? '00').toString().padStart(2,'0'),
+          ss: (preset?.baseSS ?? preset?.ss ?? '00').toString().padStart(2,'0'),
+        };
+        this.build(preset);
+      }
+
+      build(preset){
+        const card = document.createElement('div');
+        card.className = `timer-card ${this.category}`;
+        card.setAttribute('data-id', this.id);
+
+        const extraControls = (this.category==='colonia')
+          ? `
+            <button class="btn btn-info btn-sm btn-ayuda d-none" title="Aplicar Ayuda"><i class="bi bi-life-preserver"></i> Ayuda</button>
+            <div class="text-center small text-info ayuda-counter d-none">Ayudas ×<span class="n">0</span></div>
+          `
+          : `
+            <div class="d-flex flex-column gap-1 align-items-stretch">
+              <button class="btn btn-warning btn-sm btn-pct25 d-none" title="Reducir restante un 25%">25%</button>
+              <button class="btn btn-warning btn-sm btn-pct50 d-none" title="Reducir restante un 50%">50%</button>
+            </div>
+          `;
+
+        card.innerHTML = `
+          <div class="d-flex justify-content-between align-items-start">
+            <div class="flex-grow-1 pe-2">
+              <input type="text" class="form-control form-control-sm mb-2" placeholder="Nombre (opcional)" aria-label="Nombre del temporizador">
+              <div class="time-group d-flex align-items-center gap-1">
+                <input inputmode="numeric" pattern="[0-9]*" maxlength="2" class="form-control time-input" aria-label="Horas" placeholder="HH">
+                <span class="sep">:</span>
+                <input inputmode="numeric" pattern="[0-9]*" maxlength="2" class="form-control time-input" aria-label="Minutos" placeholder="MM">
+                <span class="sep">:</span>
+                <input inputmode="numeric" pattern="[0-9]*" maxlength="2" class="form-control time-input" aria-label="Segundos" placeholder="SS">
+              </div>
+              <div class="status mt-2">
+                <i class="bi bi-dot"></i> <span class="status-text">Inactivo</span>
+              </div>
+            </div>
+            <div class="controls d-flex flex-column gap-1 align-items-stretch">
+              <button class="btn btn-success btn-sm start" title="Iniciar"><i class="bi bi-play-fill"></i></button>
+              <button class="btn btn-secondary btn-sm pause" title="Pausar" disabled><i class="bi bi-pause-fill"></i></button>
+              ${extraControls}
+              <button class="btn btn-outline-danger btn-sm remove" title="Eliminar"><i class="bi bi-trash"></i></button>
+            </div>
+          </div>`;
+
+        this.el = card;
+        this.el._timerRef = this;
+        this.nameInput = card.querySelector('input[type="text"]');
+        const [hh,mm,ss] = card.querySelectorAll('.time-input');
+        this.hh=hh; this.mm=mm; this.ss=ss;
+
+        this.btnAyuda   = card.querySelector('.btn-ayuda');
+        this.helpLabel  = card.querySelector('.ayuda-counter');
+        this.helpNum    = card.querySelector('.ayuda-counter .n');
+        this.btn25      = card.querySelector('.btn-pct25');
+        this.btn50      = card.querySelector('.btn-pct50');
+
+        if(preset){
+          this.nameInput.value = preset.name || '';
+          this.hh.value = (preset.hh ?? this.baseTime.hh).toString().padStart(2,'0');
+          this.mm.value = (preset.mm ?? this.baseTime.mm).toString().padStart(2,'0');
+          this.ss.value = (preset.ss ?? this.baseTime.ss).toString().padStart(2,'0');
+        }else{
+          this.hh.value = this.baseTime.hh; this.mm.value = this.baseTime.mm; this.ss.value = this.baseTime.ss;
+        }
+        [this.hh,this.mm,this.ss].forEach(setDynamicWidth);
+
+        this.bindInputs(); this.bindButtons();
+        this.updateHelpCounter();
+
+        if (this.running && this.targetAt && this.targetAt > Date.now()){
+          this.resumeFromTarget(this.targetAt);
+        } else {
+          this.running = false; this.targetAt = null;
+        }
+      }
+
+      mount(container){ container.appendChild(this.el); }
+
+      getBaseTime(){ return {...this.baseTime}; }
+      setBaseTimeFromInputs(){
+        this.baseTime = {
+          hh: (this.hh.value||'00').toString().padStart(2,'0'),
+          mm: (this.mm.value||'00').toString().padStart(2,'0'),
+          ss: (this.ss.value||'00').toString().padStart(2,'0'),
+        };
+      }
+
+      bindInputs(){
+        const inputs=[this.hh,this.mm,this.ss];
+        const handleChange = (inp, idx, e)=>{
+          if(e?.type==='input'){
+            inp.value = inp.value.replace(/\D/g,'').slice(0,2);
+            if(inp.value.length===2 && idx<inputs.length-1){ inputs[idx+1].focus(); inputs[idx+1].select(); }
+          }
+          setDynamicWidth(inp);
+          this.setBaseTimeFromInputs();
+          saveState();
+        };
+        inputs.forEach((inp,idx)=>{
+          inp.addEventListener('input', e=> handleChange(inp, idx, e));
+          inp.addEventListener('focus', ()=> inp.select());
+          inp.addEventListener('click', ()=> inp.select()); /* selección al click */
+          inp.addEventListener('keydown',(e)=>{
+            if(e.key==='Enter') this.start();
+            if(e.key==='ArrowUp' || e.key==='ArrowDown'){
+              e.preventDefault();
+              const delta = e.key==='ArrowUp'?1:-1;
+              let max = inp===this.hh?99:59; let v = parseInt(inp.value||'0',10)||0;
+              v = v + delta; if(v<0) v = max; if(v>max) v = 0;
+              inp.value = String(v).padStart(2,'0');
+              setDynamicWidth(inp); this.setBaseTimeFromInputs(); saveState();
+            }
+          });
+          inp.addEventListener('blur',()=>{
+            let v=parseInt(inp.value||'0',10); if(isNaN(v)) v=0;
+            v = Math.max(0, Math.min(inp===this.hh?99:59, v));
+            inp.value = String(v).padStart(2,'0');
+            setDynamicWidth(inp); this.setBaseTimeFromInputs(); saveState();
+          });
+        });
+        this.nameInput.addEventListener('input', saveState);
+      }
+
+      bindButtons(){
+        this.el.querySelector('.start').addEventListener('click',()=> { this.start(); renderNextTicker(); });
+        this.el.querySelector('.pause').addEventListener('click',()=> { this.pause(); renderNextTicker(); });
+        this.el.querySelector('.remove').addEventListener('click',()=> { this.remove(); renderNextTicker(); });
+
+        if(this.btnAyuda){
+          this.btnAyuda.addEventListener('click', ()=> { this.applyAyuda(); renderNextTicker(); });
+        }
+        if(this.btn25){
+          this.btn25.addEventListener('click', ()=> { this.reducePercent(0.25); renderNextTicker(); });
+          this.btn50.addEventListener('click', ()=> { this.reducePercent(0.50); renderNextTicker(); });
+        }
+
+        this.el.addEventListener('pointerdown', ()=>{ ensureAudio(); primeVoices(); }, { once:true });
+        this.el.addEventListener('click', ()=> this.stopRepeaters());
+      }
+
+      updateHelpCounter(){
+        if(!this.helpLabel) return;
+        this.helpNum.textContent = String(this.helps);
+      }
+      showActionButtons(running){
+        if(this.category==='colonia'){
+          this.btnAyuda?.classList.toggle('d-none', !running);
+          this.helpLabel?.classList.toggle('d-none', !running);
+        }else{
+          this.btn25?.classList.toggle('d-none', !running);
+          this.btn50?.classList.toggle('d-none', !running);
+        }
+      }
+
+      totalMsFromInputs(){
+        const h=+this.hh.value||0, m=+this.mm.value||0, s=+this.ss.value||0;
+        if(m>59||s>59) return null;
+        return ((h*3600)+(m*60)+s)*1000;
+      }
+
+      setStatus(t){ this.el.querySelector('.status-text').textContent = t; }
+      lockInputs(b){ [this.hh,this.mm,this.ss,this.nameInput].forEach(i=>i.disabled=b); }
+
+      start(){
+        ensureAudio(); this.stopRepeaters();
+        const ms = this.totalMsFromInputs();
+        if(ms===null || ms<=0){
+          this.el.classList.add('shake'); this.setStatus('Tiempo inválido');
+          setTimeout(()=>this.el.classList.remove('shake'),600); return;
+        }
+        this.setBaseTimeFromInputs();
+
+        this.targetAt = Date.now() + ms;
+        this.running = true;
+        this.helps = 0; this.updateHelpCounter();
+
+        if(this.interval) clearInterval(this.interval);
+        this.lockInputs(true);
+        this.el.querySelector('.start').disabled=true;
+        this.el.querySelector('.pause').disabled=false;
+        this.showActionButtons(true);
+        this.status='corriendo'; this.setStatus('Corriendo…');
+
+        this.interval = setInterval(()=>{
+          const remaining = this.targetAt - Date.now();
+          if(remaining<=0){ this.finish(); }
+          else{
+            const totalSec = Math.ceil(remaining/1000);
+            const h = Math.floor(totalSec/3600);
+            const m = Math.floor((totalSec%3600)/60);
+            const s = totalSec%60;
+            this.hh.value=String(h).padStart(2,'0');
+            this.mm.value=String(m).padStart(2,'0');
+            this.ss.value=String(s).padStart(2,'0');
+            [this.hh,this.mm,this.ss].forEach(setDynamicWidth);
+            if (totalSec % 5 === 0) saveState();
+          }
+        }, 250);
+
+        saveState();
+      }
+
+      pause(){
+        if(!this.interval) return;
+        clearInterval(this.interval); this.interval=null;
+        this.lockInputs(false);
+        this.status='pausado'; this.setStatus('Pausado');
+
+        this.running = false;
+        this.targetAt = null;
+
+        this.el.querySelector('.start').disabled=false;
+        this.el.querySelector('.pause').disabled=true;
+        this.showActionButtons(false);
+        saveState();
+      }
+
+      remove(){
+        this.stopRepeaters();
+        if(this.interval) clearInterval(this.interval);
+        this.el.remove();
+        saveState();
+      }
+
+      finish(){
+        if(this.interval) clearInterval(this.interval);
+        this.interval=null;
+
+        this.running = false;
+        this.targetAt = null;
+
+        this.status='finalizado';
+        this.setStatus('¡Tiempo!');
+        this.el.classList.add('ringing');
+
+        const name=(this.nameInput.value||'').trim();
+        try{
+          ensureAudio(); primeVoices();
+          beepPattern({category:this.category});
+          speakLabel(this.category, name);
+          this.notify(); // primera notificación inmediata
+        }catch(e){}
+
+        // Primera iteración visual: 2s
+        setTimeout(()=>{ this.el.classList.remove('ringing'); }, 2000);
+
+        const label=this.category==='colonia'?'Colonia':'Marcha';
+        $('#alarmText').textContent = `Finalizó "${name || 'Sin nombre'}" en ${label}.`;
+        const modal = new bootstrap.Modal($('#alarmModal'));
+        $('#alarmModal').addEventListener('hidden.bs.modal', ()=>this.stopRepeaters(), { once:true });
+        modal.show();
+
+        $('#aria-live').textContent = `Temporizador ${label} finalizado. ${name?('Nombre: '+name):''}`;
+
+        // Notificación cada 10s
+        this.startNotifyEvery10s();
+
+        // Reset UI
+        this.lockInputs(false);
+        this.el.querySelector('.start').disabled=false;
+        this.el.querySelector('.pause').disabled=true;
+        this.showActionButtons(false);
+
+        // restaurar base
+        this.hh.value=this.baseTime.hh;
+        this.mm.value=this.baseTime.mm;
+        this.ss.value=this.baseTime.ss;
+        [this.hh,this.mm,this.ss].forEach(setDynamicWidth);
+        this.helps = 0; this.updateHelpCounter();
+
+        saveState();
+
+        this.el.scrollIntoView({behavior:'smooth', block:'center'});
+        this.el.classList.add('shake'); setTimeout(()=>this.el.classList.remove('shake'),800);
+      }
+
+      startNotifyEvery10s(){
+        this.stopRepeaters();
+        this.repeater10 = setInterval(()=>{
+          this.notify();
+          this.el.classList.add('ringing');
+          setTimeout(()=> this.el.classList.remove('ringing'), 300);
+        }, 10000);
+      }
+      stopRepeaters(){
+        if(this.repeater10){ clearInterval(this.repeater10); this.repeater10=null; }
+        if('speechSynthesis' in window) try{ window.speechSynthesis.cancel(); }catch(e){}
+        this.el.classList.remove('ringing');
+      }
+
+      notify(){
+        try{
+          if(typeof Notification === 'undefined') { console.warn('Notifications API no disponible.'); return; }
+          if (Notification.permission !== 'granted') { console.warn('Notificación omitida:', Notification.permission); return; }
+          const name = (this.nameInput.value||'').trim();
+          new Notification('⏰ Tiempo cumplido', {
+            body: `${this.category==='colonia'?'Colonia':'Marcha'} — ${name||'Sin nombre'}`
+          });
+        }catch(e){
+          console.error('Error mostrando notificación:', e);
+        }
+      }
+
+      applyAyuda(){
+        if(!this.running || !this.targetAt) return;
+        const ms = helpMs();
+        if(ms<=0) return;
+        const now = Date.now();
+        const remaining = this.targetAt - now;
+        const newRemaining = Math.max(0, remaining - ms);
+        this.targetAt = now + newRemaining;
+        this.helps++; this.updateHelpCounter();
+        saveState();
+      }
+      reducePercent(p){
+        if(!this.running || !this.targetAt) return;
+        const now = Date.now();
+        const remaining = this.targetAt - now;
+        const newRemaining = Math.max(0, Math.floor(remaining * (1 - p)));
+        this.targetAt = now + newRemaining;
+        saveState();
+      }
+
+      resumeFromTarget(targetAtMs){
+        this.stopRepeaters();
+        this.targetAt = targetAtMs;
+        this.running = true;
+
+        this.lockInputs(true);
+        this.el.querySelector('.start').disabled = true;
+        this.el.querySelector('.pause').disabled = false;
+        this.showActionButtons(true);
+        this.status='corriendo'; this.setStatus('Corriendo…');
+
+        if(this.interval) clearInterval(this.interval);
+        this.interval = setInterval(()=>{
+          const remaining = this.targetAt - Date.now();
+          if(remaining<=0){ this.finish(); }
+          else{
+            const totalSec = Math.ceil(remaining/1000);
+            const h = Math.floor(totalSec/3600);
+            const m = Math.floor((totalSec%3600)/60);
+            const s = totalSec%60;
+            this.hh.value=String(h).padStart(2,'0');
+            this.mm.value=String(m).padStart(2,'0');
+            this.ss.value=String(s).padStart(2,'0');
+            [this.hh,this.mm,this.ss].forEach(setDynamicWidth);
+            if (totalSec % 5 === 0) saveState();
+          }
+        }, 250);
+
+        saveState();
+      }
+    }
+
+    /* ---------- App ---------- */
+    function addTimer(category, preset=null){
+      const t = new Timer({category, preset});
+      t.mount(getContainers(category));
+      return t;
+    }
+
+    document.addEventListener('click', (e)=>{
+      const btn = e.target.closest('button[data-add]');
+      if(!btn) return;
+      ensureAudio(); primeVoices(); addTimer(btn.dataset.add); saveState();
+    });
+
+    // Sonido / Notificaciones
+    document.getElementById('toggle-sound').addEventListener('click',(e)=>{
+      audioEnabled = !audioEnabled;
+      e.currentTarget.setAttribute('aria-pressed', String(audioEnabled));
+      e.currentTarget.classList.toggle('btn-outline-light', audioEnabled);
+      e.currentTarget.classList.toggle('btn-outline-danger', !audioEnabled);
+      e.currentTarget.innerHTML = audioEnabled
+        ? '<i class="bi bi-volume-up"></i> Sonido'
+        : '<i class="bi bi-volume-mute"></i> Silencio';
+      ensureAudio();
+      if(!audioEnabled && 'speechSynthesis' in window) try{ window.speechSynthesis.cancel(); }catch(_){}
+    });
+
+    function syncNotifyButton(){
+      const btn = document.getElementById('enable-notify');
+      if(!btn || typeof Notification === 'undefined') return;
+      const granted = (Notification.permission === 'granted');
+      btn.classList.toggle('visually-removed', granted);
+    }
+
+    document.getElementById('enable-notify').addEventListener('click', async ()=>{
+      try{
+        if(typeof Notification === 'undefined') { console.warn('Notifications API no disponible.'); return; }
+        if(Notification.permission === 'granted'){
+          localStorage.setItem(NOTIFY_KEY,'1');
+          syncNotifyButton();
+          new Notification('Notificaciones ya habilitadas ✅');
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        localStorage.setItem(NOTIFY_KEY, perm === 'granted' ? '1' : '0');
+        syncNotifyButton();
+        if(perm === 'granted'){
+          new Notification('Listo: te avisaré cuando termine un temporizador.');
+        } else {
+          console.warn('Permiso de notificación no concedido:', perm);
+        }
+      }catch(e){
+        console.error('Error al solicitar permiso de notificación:', e);
+      }
+    });
+
+    // Carga inicial
+    window.addEventListener('DOMContentLoaded', ()=>{
+      ensureAudio(); primeVoices(); syncNotifyButton();
+      window.addEventListener('pointerdown', primeVoices, { once:true });
+
+      loadHelp();
+
+      const state = loadState();
+      if(state && (state.colonia?.length || state.marcha?.length)){
+        (state.colonia||[]).forEach(preset=> addTimer('colonia', preset));
+        (state.marcha||[]).forEach(preset=> addTimer('marcha', preset));
+      }else{
+        addTimer('colonia');
+        addTimer('marcha');
+      }
+
+      reflowAll();
+      renderNextTicker();
+    });
+
+    // Guardados defensivos
+    window.addEventListener('beforeunload', saveState);
+    document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') saveState(); });
+  </script>
+</body>
+</html>
